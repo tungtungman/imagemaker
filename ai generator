@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://js.puter.com/v2/"></script>
+<title>AI Image Generator</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:auto;padding:24px 16px}
+input,textarea,select,button{font:inherit;padding:10px;box-sizing:border-box}
+input,textarea{width:100%;margin-bottom:8px}
+img{max-width:100%;margin-top:16px;border-radius:8px}
+</style>
+<h1>AI Image Generator</h1>
+<p>each account has a limited allowance.</p>
+<label>Gemini API key (optional, improves your prompt)
+<input id="key" type="password" autocomplete="off" placeholder="Leave empty to skip"></label>
+<textarea id="prompt" rows="3" aria-label="Describe your picture" placeholder="An old fisherman mending a net at sunrise"></textarea>
+<select id="shape" aria-label="Shape"><option value="1024x1024">Square</option><option value="1344x768">Wide</option><option value="768x1344">Tall</option></select>
+<label><input id="real" type="checkbox" checked style="width:auto"> Photorealistic</label>
+<button id="go">Create image</button>
+<p id="status" role="status"></p>
+<img id="out" hidden alt="">
+<p><a id="save" hidden target="_blank" rel="noopener">Open full image to save it</a></p>
+<script>
+const $ = id => document.getElementById(id);
+async function improve(prompt, key) {
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ contents: [{ parts: [{ text: 'Rewrite this as one detailed image prompt under 60 words. Reply with the prompt only: ' + prompt }] }] })
+  });
+  if (!res.ok) throw new Error(`Gemini returned error ${res.status}. Check your key, or empty the key box to skip.`);
+  const data = await res.json();
+  return data.candidates?.[0]?.content?.parts?.map(x => x.text || '').join('').trim() || prompt;
+}
+$('go').onclick = async () => {
+  let prompt = $('prompt').value.trim();
+  if (!prompt) { $('status').textContent = 'Describe a picture first.'; return; }
+  $('go').disabled = true;
+  const key = $('key').value.trim();
+  if (key) {
+    $('status').textContent = 'Improving your prompt…';
+    try { prompt = await improve(prompt, key); }
+    catch (e) { $('status').textContent = e.message; $('go').disabled = false; return; }
+  }
+  if ($('real').checked) prompt += ', photorealistic photograph, natural lighting, detailed texture';
+  const [width, height] = $('shape').value.split('x').map(Number);
+  $('go').disabled = true;
+  $('status').textContent = 'Creating your image…';
+  try {
+    const image = await puter.ai.txt2img({ prompt, model: 'black-forest-labs/flux-schnell', width, height });
+    $('out').src = $('save').href = image.src;
+    $('out').alt = $('prompt').value;
+    $('out').hidden = $('save').hidden = false;
+    $('status').textContent = '';
+  } catch (e) {
+    $('status').textContent = e?.message || e?.error?.message || 'Puter could not create the image. Check your sign-in and allowance.';
+  } finally {
+    $('go').disabled = false;
+  }
+};
+</script>
+</html>
